@@ -38,6 +38,9 @@ export interface BaixarProdutosUsuarioResponse {
   total_cupons?: number
   total_filiais?: number
   usuarios?: UsuarioProdutos[]
+  /** false quando o cruzamento com produtos/grupos falhou e o grupo ficou vazio */
+  grupo_ok?: boolean
+  aviso_grupo?: string
   baixado_em?: string
   registro_id?: string
   error?: string

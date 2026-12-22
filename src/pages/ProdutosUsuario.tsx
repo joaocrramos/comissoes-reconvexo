@@ -155,6 +155,7 @@ export default function ProdutosUsuarioPage() {
   const [carregando, setCarregando] = useState(true)
   const [baixando, setBaixando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
+  const [avisoGrupo, setAvisoGrupo] = useState<string | null>(null)
   const [usuariosAbertos, setUsuariosAbertos] = useState<Record<string, boolean>>({})
 
   useEffect(() => {
@@ -177,14 +178,25 @@ export default function ProdutosUsuarioPage() {
   async function handleBaixar() {
     setBaixando(true)
     setErro(null)
+    setAvisoGrupo(null)
     try {
       const resposta = await baixarProdutosUsuarioTabletCloud({ mes, ano })
       const rel = await obterRelatorioProdutosUsuario(mes, ano)
       setRelatorio(rel)
-      toast.success(
-        `Relatório baixado: ${resposta.usuarios?.length ?? rel?.usuarios.length ?? 0} usuário(s), ` +
-          `${resposta.total_cupons ?? 0} cupom(ns) — ${formatarMoeda(resposta.total_geral ?? 0)}`,
-      )
+      if (resposta.grupo_ok === false) {
+        setAvisoGrupo(
+          resposta.aviso_grupo ||
+            'Não foi possível preencher o grupo dos produtos — o relatório foi salvo sem grupo.',
+        )
+        toast.warning(
+          'Relatório baixado, mas o grupo dos produtos não pôde ser preenchido (falha na busca de produtos/grupos).',
+        )
+      } else {
+        toast.success(
+          `Relatório baixado: ${resposta.usuarios?.length ?? rel?.usuarios.length ?? 0} usuário(s), ` +
+            `${resposta.total_cupons ?? 0} cupom(ns) — ${formatarMoeda(resposta.total_geral ?? 0)}`,
+        )
+      }
     } catch (err) {
       const mensagem =
         err instanceof Error ? err.message : 'Erro desconhecido ao baixar o relatório.'
@@ -330,6 +342,21 @@ export default function ProdutosUsuarioPage() {
           )}
         </CardContent>
       </Card>
+
+      {/* Aviso: grupo não pôde ser preenchido */}
+      {avisoGrupo && (
+        <Alert role="alert">
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>Grupo dos produtos não preenchido</AlertTitle>
+          <AlertDescription>
+            <p className="text-sm">{avisoGrupo}</p>
+            <p className="text-xs mt-2 text-muted-foreground">
+              As vendas foram baixadas normalmente, mas a coluna Grupo ficará com "—". Tente baixar
+              novamente mais tarde.
+            </p>
+          </AlertDescription>
+        </Alert>
+      )}
 
       {/* Erro */}
       {erro && (

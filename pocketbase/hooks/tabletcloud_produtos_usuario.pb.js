@@ -8,9 +8,16 @@
  *      dias, máx. 100 registros por resposta, paginação por offset)
  *
  * Agrega por usuário (usuariooperador_id dos itens; nomeVendedor do cupom como nome) e
- * por produto dentro do usuário: código, nome, grupo (a API não devolve grupo no item —
- * fica sem grupo), nº de cupons distintos, quantidade e valor total. Cupons cancelados
- * ou estornados são excluídos. Resultado salvo em relatorios_produtos_usuario.
+ * por produto dentro do usuário: código, nome, grupo, nº de cupons distintos, quantidade
+ * e valor total. Cupons cancelados ou estornados são excluídos. Resultado salvo em
+ * relatorios_produtos_usuario.
+ *
+ * O GRUPO de cada produto é preenchido cruzando com a API TabletCloud:
+ *   3. GET produtos/get   -> produtos (codigo/codigoVenda + codGrupo + nomeGrupo)
+ *   4. GET grupoprodutos/get -> grupos (codigo + nome), fallback do nome do grupo
+ * Produtos sem grupo encontrado ficam com "" (exibido como "—" na tela). Se a busca de
+ * produtos/grupos falhar, o relatório é salvo mesmo assim e a resposta inclui
+ * grupo_ok: false + aviso_grupo com o motivo.
  *
  * Reutiliza o mesmo fluxo de autenticação OAuth do tabletcloud.pb.js
  * (corpo -> coleção `configuracoes` -> variáveis de ambiente).
@@ -291,7 +298,108 @@ routerAdd('POST', '/backend/v1/tabletcloud/baixar-produtos-usuario', (e) => {
       diaInicial = diaFinalBloco + 1
     }
 
-    // --- 4. Monta o resultado final ---
+    // --- 4. Cruza com produtos e grupos da TabletCloud para preencher o GRUPO ---
+    // A API devolve os produtos com codigo, codigoVenda, codGrupo e nomeGrupo; os
+    // grupos com codigo e nome. O item do cupom não traz grupo — o cruzamento é pelo
+    // código do produto (aceitando codigoVenda/codRefExterna como chaves alternativas).
+    // Falha aqui NÃO derruba o relatório: ele é salvo com grupo vazio e a resposta
+    // traz grupo_ok=false com o motivo.
+    let grupoOk = true
+    let avisoGrupo = ''
+
+    const montarMapaGrupos = (grupos) => {
+      const mapa = {}
+      for (const g of Array.isArray(grupos) ? grupos : []) {
+        if (!g) continue
+        if (g.codigo !== undefined && g.codigo !== null) mapa['c' + String(g.codigo)] = g.nome || ''
+        if (g.codRefExterna !== undefined && g.codRefExterna !== null)
+          mapa['e' + String(g.codRefExterna)] = g.nome || ''
+      }
+      return mapa
+    }
+
+    const nomeGrupoDoProduto = (prod, mapaGrupos) => {
+      if (!prod) return ''
+      if (prod.nomeGrupo) return String(prod.nomeGrupo)
+      const chaves = [prod.codGrupo, prod.codGrupoExterno]
+      for (const chave of chaves) {
+        if (chave === undefined || chave === null) continue
+        const nome = mapaGrupos['c' + String(chave)]
+        if (nome) return nome
+        const nomeExt = mapaGrupos['e' + String(chave)]
+        if (nomeExt) return nomeExt
+      }
+      return ''
+    }
+
+    try {
+      const produtosRes = $http.send({
+        url: 'https://api.tabletcloud.com.br/produtos/get',
+        method: 'GET',
+        headers: authHeaders,
+        timeout: 60,
+      })
+      if (produtosRes.statusCode !== 200) {
+        throw new Error(
+          'produtos/get devolveu HTTP ' +
+            produtosRes.statusCode +
+            ': ' +
+            String(produtosRes.raw || '').substring(0, 200),
+        )
+      }
+      let produtos = []
+      try {
+        produtos = JSON.parse(produtosRes.raw)
+      } catch (_) {
+        throw new Error('Resposta inválida ao listar produtos da TabletCloud.')
+      }
+      if (!Array.isArray(produtos)) produtos = []
+
+      let grupos = []
+      try {
+        const gruposRes = $http.send({
+          url: 'https://api.tabletcloud.com.br/grupoprodutos/get',
+          method: 'GET',
+          headers: authHeaders,
+          timeout: 60,
+        })
+        if (gruposRes.statusCode === 200) {
+          const parsed = JSON.parse(gruposRes.raw)
+          if (Array.isArray(parsed)) grupos = parsed
+        }
+      } catch (_) {}
+
+      const mapaGrupos = montarMapaGrupos(grupos)
+
+      // produto -> nome do grupo (indexado por todas as chaves possíveis)
+      const grupoPorCodigo = {}
+      for (const prod of produtos) {
+        if (!prod) continue
+        const nomeGrupo = nomeGrupoDoProduto(prod, mapaGrupos)
+        if (!nomeGrupo) continue
+        const chaves = [prod.codigo, prod.codigoVenda, prod.codRefExterna]
+        for (const chave of chaves) {
+          if (chave === undefined || chave === null) continue
+          grupoPorCodigo[String(chave)] = nomeGrupo
+        }
+      }
+
+      for (const usuarioId of Object.keys(usuarios)) {
+        for (const chave of Object.keys(usuarios[usuarioId].itens)) {
+          const p = usuarios[usuarioId].itens[chave]
+          if (p.grupo) continue
+          if (p.codigo && grupoPorCodigo[p.codigo]) p.grupo = grupoPorCodigo[p.codigo]
+        }
+      }
+    } catch (errGrupo) {
+      grupoOk = false
+      avisoGrupo =
+        'Não foi possível preencher o grupo dos produtos: ' +
+        (errGrupo && errGrupo.message ? errGrupo.message : String(errGrupo))
+      console.log('[TC-PRODUTOS-USUARIO] aviso grupo: ' + avisoGrupo)
+    }
+
+    // --- 5. Monta o resultado final ---
     const usuariosResultado = []
     let totalGeral = 0
     for (const usuarioId of Object.keys(usuarios)) {
@@ -325,7 +433,7 @@ routerAdd('POST', '/backend/v1/tabletcloud/baixar-produtos-usuario', (e) => {
 
     const baixadoEm = new Date().toISOString()
 
-    // --- 5. Salva/atualiza na coleção relatorios_produtos_usuario ---
+    // --- 6. Salva/atualiza na coleção relatorios_produtos_usuario ---
     let registro = null
     try {
       registro = $app.findFirstRecordByFilter(
@@ -369,6 +477,8 @@ routerAdd('POST', '/backend/v1/tabletcloud/baixar-produtos-usuario', (e) => {
       total_cupons: totalCupons,
       total_filiais: codigosFiliais.length,
       usuarios: usuariosResultado,
+      grupo_ok: grupoOk,
+      aviso_grupo: avisoGrupo,
       baixado_em: baixadoEm,
       registro_id: registro.id,
     })
