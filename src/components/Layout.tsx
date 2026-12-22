@@ -6,6 +6,7 @@ import {
   CalendarDays,
   Users,
   FileText,
+  ShoppingBasket,
   Menu,
   Sparkles,
 } from 'lucide-react'
@@ -24,6 +25,7 @@ const navItems = [
   { path: '/eventos', label: 'Eventos do Mês', icon: CalendarDays },
   { path: '/funcionarios', label: 'Funcionários', icon: Users },
   { path: '/relatorio', label: 'Relatório de Comissões', icon: FileText },
+  { path: '/produtos-usuario', label: 'Produtos Vendidos por Usuário', icon: ShoppingBasket },
   { path: '/configuracoes', label: 'Configurações OEM', icon: KeyRound },
 ]
 

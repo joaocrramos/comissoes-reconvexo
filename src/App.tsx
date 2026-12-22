@@ -8,6 +8,7 @@ import Configuracoes from './pages/Configuracoes'
 import EventosMes from './pages/EventosMes'
 import Funcionarios from './pages/Funcionarios'
 import RelatorioComissoes from './pages/RelatorioComissoes'
+import ProdutosUsuario from './pages/ProdutosUsuario'
 import NotFound from './pages/NotFound'
 import Layout from './components/Layout'
 
@@ -23,6 +24,7 @@ const App = () => (
           <Route path="/eventos" element={<EventosMes />} />
           <Route path="/funcionarios" element={<Funcionarios />} />
           <Route path="/relatorio" element={<RelatorioComissoes />} />
+          <Route path="/produtos-usuario" element={<ProdutosUsuario />} />
         </Route>
         <Route path="*" element={<NotFound />} />
       </Routes>

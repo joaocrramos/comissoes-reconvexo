@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-22T18:54:41.781Z",
+  "generatedAt": "2026-12-22T19:43:31.306Z",
   "collections": [
     {
       "name": "users",
@@ -333,6 +333,78 @@
         }
       ],
       "indexes": ["CREATE INDEX idx_relatorios_mes_ano ON relatorios_comissao (mes, ano)"]
+    },
+    {
+      "name": "relatorios_produtos_usuario",
+      "type": "base",
+      "apiRules": {
+        "list": "",
+        "view": "",
+        "create": "",
+        "update": "",
+        "delete": ""
+      },
+      "fields": [
+        {
+          "name": "mes",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "ano",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "usuarios",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "total_geral",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "total_cupons",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "total_filiais",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "baixado_em",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_relatorios_produtos_usuario_mes_ano ON relatorios_produtos_usuario (mes, ano)"
+      ]
     }
   ]
 }
