@@ -36,8 +36,8 @@ import { testarConexaoTabletCloud } from '@/services/faturamentos'
 const configSchema = z.object({
   username: z.string().min(1, 'Informe o login/usuário da OEM na TabletCloud'),
   password: z.string().min(1, 'Informe a senha da OEM na TabletCloud'),
-  clientId: z.string().optional(),
-  clientSecret: z.string().optional(),
+  clientId: z.string().min(1, 'Informe o client_id (código da empresa) fornecido pela TabletCloud'),
+  token: z.string().min(1, 'Informe o token/senha de acesso fornecido pela TabletCloud'),
 })
 
 type ConfigFormValues = z.infer<typeof configSchema>
@@ -47,7 +47,7 @@ export default function ConfiguracoesPage() {
   const [salvando, setSalvando] = useState(false)
   const [testando, setTestando] = useState(false)
   const [senhaVisivel, setSenhaVisivel] = useState(false)
-  const [secretVisivel, setSecretVisivel] = useState(false)
+  const [tokenVisivel, setTokenVisivel] = useState(false)
   const [statusConexao, setStatusConexao] = useState<{
     tipo: 'sucesso' | 'erro' | null
     mensagem: string
@@ -59,7 +59,7 @@ export default function ConfiguracoesPage() {
       username: '',
       password: '',
       clientId: '',
-      clientSecret: '',
+      token: '',
     },
   })
 
@@ -73,7 +73,7 @@ export default function ConfiguracoesPage() {
           username: creds.username || '',
           password: creds.password || '',
           clientId: creds.clientId || '',
-          clientSecret: creds.clientSecret || '',
+          token: creds.token || '',
         })
       } catch (err) {
         console.error('Erro ao carregar configurações:', err)
@@ -93,7 +93,7 @@ export default function ConfiguracoesPage() {
         username: values.username,
         password: values.password,
         clientId: values.clientId,
-        clientSecret: values.clientSecret,
+        token: values.token,
       })
       toast.success('Credenciais da OEM salvas com sucesso!')
     } catch (err) {
@@ -105,41 +105,26 @@ export default function ConfiguracoesPage() {
   }
 
   async function handleTestarConexao() {
-    const values = form.getValues()
-    if (!values.username || !values.password) {
-      toast.error('Preencha ao menos o usuário e a senha para testar a conexão.')
-      return
-    }
+    const valores = form.getValues()
+    const res = await testarConexaoTabletCloud({
+      username: valores.username,
+      password: valores.password,
+      clientId: valores.clientId,
+      token: valores.token,
+    })
 
-    try {
-      setTestando(true)
-      setStatusConexao({ tipo: null, mensagem: '' })
-      const res = await testarConexaoTabletCloud({
-        username: values.username,
-        password: values.password,
-        clientId: values.clientId,
-        clientSecret: values.clientSecret,
+    if (res.ok) {
+      setStatusConexao({
+        tipo: 'sucesso',
+        mensagem: res.message || 'Conexão com a TabletCloud autorizada com sucesso!',
       })
-
-      if (res.ok) {
-        setStatusConexao({
-          tipo: 'sucesso',
-          mensagem: res.message || 'Conexão com a TabletCloud autorizada com sucesso!',
-        })
-        toast.success('Conexão com a TabletCloud validada com sucesso!')
-      } else {
-        setStatusConexao({
-          tipo: 'erro',
-          mensagem: res.error || 'Credenciais recusadas pela TabletCloud.',
-        })
-        toast.error(`Falha no teste: ${res.error}`)
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Erro inesperado ao testar conexão.'
-      setStatusConexao({ tipo: 'erro', mensagem: msg })
-      toast.error(msg)
-    } finally {
-      setTestando(false)
+      toast.success('Conexão com a TabletCloud validada com sucesso!')
+    } else {
+      setStatusConexao({
+        tipo: 'erro',
+        mensagem: res.error || 'Credenciais recusadas pela TabletCloud.',
+      })
+      toast.error(`Falha no teste: ${res.error}`)
     }
   }
 
@@ -163,7 +148,8 @@ export default function ConfiguracoesPage() {
               <CardTitle className="text-lg">Credenciais de Autenticação OEM</CardTitle>
               <CardDescription>
                 Utilizadas para gerar o Bearer Token no endpoint de autenticação da TabletCloud (
-                <code>api.tabletcloud.com.br/token</code>).
+                <code>api.tabletcloud.com.br/token</code>): login, senha, <code>client_id</code>{' '}
+                (código da empresa) e <code>client_secret</code> (token/senha de acesso).
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -260,8 +246,7 @@ export default function ConfiguracoesPage() {
                     <div className="pt-2 border-t">
                       <p className="text-xs text-muted-foreground font-medium mb-3 flex items-center gap-1.5">
                         <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        Parâmetros Opcionais de Grupo Econômico / Empresa (se exigidos pela sua
-                        OEM):
+                        Dados do grupo econômico / empresa (client_id e token de acesso):
                       </p>
 
                       <div className="grid gap-4 sm:grid-cols-2">
@@ -270,10 +255,24 @@ export default function ConfiguracoesPage() {
                           name="clientId"
                           render={({ field }) => (
                             <FormItem>
-                              <FormLabel>Client ID / Cód. Empresa (opcional)</FormLabel>
+                              <FormLabel>
+                                Client ID{' '}
+                                <span aria-hidden="true" className="text-destructive">
+                                  *
+                                </span>
+                              </FormLabel>
                               <FormControl>
-                                <Input placeholder="client_id" autoComplete="off" {...field} />
+                                <Input
+                                  placeholder="ex: 20049"
+                                  inputMode="numeric"
+                                  autoComplete="off"
+                                  {...field}
+                                />
                               </FormControl>
+                              <FormDescription>
+                                Código da empresa (<code>cod_empresa</code>) informado pela
+                                TabletCloud.
+                              </FormDescription>
                               <FormMessage />
                             </FormItem>
                           )}
@@ -281,15 +280,20 @@ export default function ConfiguracoesPage() {
 
                         <FormField
                           control={form.control}
-                          name="clientSecret"
+                          name="token"
                           render={({ field }) => (
                             <FormItem>
-                              <FormLabel>Client Secret / Senha Empresa (opcional)</FormLabel>
+                              <FormLabel>
+                                Token / Senha de Acesso{' '}
+                                <span aria-hidden="true" className="text-destructive">
+                                  *
+                                </span>
+                              </FormLabel>
                               <FormControl>
                                 <div className="relative">
                                   <Input
-                                    type={secretVisivel ? 'text' : 'password'}
-                                    placeholder="client_secret"
+                                    type={tokenVisivel ? 'text' : 'password'}
+                                    placeholder="ex: JSUM-0000-0000-0000"
                                     autoComplete="off"
                                     className="pr-10"
                                     {...field}
@@ -299,12 +303,10 @@ export default function ConfiguracoesPage() {
                                     variant="ghost"
                                     size="icon"
                                     className="absolute right-0 top-0 h-10 w-10 text-muted-foreground"
-                                    aria-label={
-                                      secretVisivel ? 'Ocultar segredo' : 'Exibir segredo'
-                                    }
-                                    onClick={() => setSecretVisivel(!secretVisivel)}
+                                    aria-label={tokenVisivel ? 'Ocultar token' : 'Exibir token'}
+                                    onClick={() => setTokenVisivel(!tokenVisivel)}
                                   >
-                                    {secretVisivel ? (
+                                    {tokenVisivel ? (
                                       <EyeOff className="h-4 w-4" aria-hidden="true" />
                                     ) : (
                                       <Eye className="h-4 w-4" aria-hidden="true" />
@@ -312,6 +314,9 @@ export default function ConfiguracoesPage() {
                                   </Button>
                                 </div>
                               </FormControl>
+                              <FormDescription>
+                                Enviado como <code>client_secret</code> na geração do token.
+                              </FormDescription>
                               <FormMessage />
                             </FormItem>
                           )}
@@ -400,11 +405,13 @@ export default function ConfiguracoesPage() {
             </CardHeader>
             <CardContent className="text-xs text-muted-foreground space-y-2">
               <p>
-                1. O painel solicita um Token de 6 horas à API da TabletCloud via backend seguro.
+                1. O painel solicita um Token de 6 horas à API da TabletCloud via backend seguro,
+                enviando login, senha, <code>client_id</code> e o token/senha de acesso como{' '}
+                <code>client_secret</code>.
               </p>
               <p>
                 2. Em seguida, busca o relatório de licenciamento do mês no endpoint{' '}
-                <code>licenciamento/relatorioMensal</code>.
+                <code>licenciamento/relatorioMensal</code> com o Bearer Token retornado.
               </p>
               <p>3. O total geral faturado é armazenado para compor o cálculo das comissões.</p>
             </CardContent>

@@ -18,7 +18,7 @@ export interface BaixarFaturamentoParams {
   username?: string
   password?: string
   clientId?: string
-  clientSecret?: string
+  token?: string
 }
 
 export interface BaixarFaturamentoResponse {
@@ -88,7 +88,7 @@ export async function baixarFaturamentoTabletCloud(
       username: params.username,
       password: params.password,
       client_id: params.clientId,
-      client_secret: params.clientSecret,
+      client_secret: params.token,
     }),
   })
 
@@ -107,7 +107,7 @@ export async function testarConexaoTabletCloud(creds: {
   username: string
   password: string
   clientId?: string
-  clientSecret?: string
+  token?: string
 }): Promise<{ ok: boolean; message?: string; error?: string }> {
   const backendUrl = import.meta.env.VITE_POCKETBASE_URL || ''
   const endpoint = `${backendUrl}/backend/v1/tabletcloud/testar-conexao`
@@ -121,7 +121,7 @@ export async function testarConexaoTabletCloud(creds: {
       username: creds.username,
       password: creds.password,
       client_id: creds.clientId,
-      client_secret: creds.clientSecret,
+      client_secret: creds.token,
     }),
   })
 

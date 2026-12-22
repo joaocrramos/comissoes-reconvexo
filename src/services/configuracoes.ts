@@ -4,7 +4,7 @@ export interface ConfiguracoesOEM {
   username: string
   password?: string
   clientId?: string
-  clientSecret?: string
+  token?: string
 }
 
 export async function getConfiguracoes(): Promise<ConfiguracoesOEM> {
@@ -18,11 +18,11 @@ export async function getConfiguracoes(): Promise<ConfiguracoesOEM> {
       username: map['tabletcloud_username'] || '',
       password: map['tabletcloud_password'] || '',
       clientId: map['tabletcloud_client_id'] || '',
-      clientSecret: map['tabletcloud_client_secret'] || '',
+      token: map['tabletcloud_token'] || '',
     }
   } catch (err) {
     console.error('Erro ao buscar configurações:', err)
-    return { username: '', password: '', clientId: '', clientSecret: '' }
+    return { username: '', password: '', clientId: '', token: '' }
   }
 }
 
@@ -51,7 +51,7 @@ export async function salvarCredenciaisOEM(creds: ConfiguracoesOEM): Promise<voi
   if (creds.clientId !== undefined) {
     await salvarConfiguracao('tabletcloud_client_id', creds.clientId.trim())
   }
-  if (creds.clientSecret !== undefined) {
-    await salvarConfiguracao('tabletcloud_client_secret', creds.clientSecret.trim())
+  if (creds.token !== undefined) {
+    await salvarConfiguracao('tabletcloud_token', creds.token.trim())
   }
 }
