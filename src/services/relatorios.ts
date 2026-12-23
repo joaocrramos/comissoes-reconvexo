@@ -1,5 +1,14 @@
 import pb from '@/lib/pocketbase/client'
-import { Funcionario } from './funcionarios'
+import { Funcionario, ComissaoGrupo } from './funcionarios'
+
+export interface ComissaoGrupoRelatorio {
+  grupo: string
+  porcentagem: number
+  /** Faturamento do grupo no mês (média diária × dias de evento) — null quando indisponível */
+  faturamento_grupo: number | null
+  comissao_grupo: number | null
+  faturamento_disponivel: boolean
+}
 
 export interface ItemComissaoFuncionario {
   funcionario_id: string
@@ -7,6 +16,12 @@ export interface ItemComissaoFuncionario {
   porcentagem: number
   comissao_diaria: number
   valor_comissao: number
+  /** Comissões por grupo de produto (preenchido só para funcionários com % por grupo) */
+  comissoes_grupo?: ComissaoGrupoRelatorio[]
+  /** true quando o faturamento por grupo estava disponível nos dados baixados */
+  faturamento_grupo_disponivel?: boolean
+  /** Nota explicativa quando o faturamento por grupo não está disponível */
+  aviso_grupo?: string
 }
 
 export interface RelatorioComissao {
@@ -41,12 +56,84 @@ export function getDiasNoMes(mes: number, ano: number): number {
 }
 
 /**
+ * Extrai as comissões por grupo cadastradas no funcionário (campo JSON
+ * `comissoes_grupo`), tolerante a JSON em string.
+ */
+function extrairComissoesGrupo(funcionario: Funcionario): ComissaoGrupo[] {
+  const raw = (funcionario as unknown as Record<string, unknown>).comissoes_grupo
+  if (Array.isArray(raw)) return raw as ComissaoGrupo[]
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed)) return parsed as ComissaoGrupo[]
+    } catch {
+      /* ignored */
+    }
+  }
+  return []
+}
+
+/**
+ * Soma o faturamento por grupo de produto do mês a partir dos dados JÁ
+ * BAIXADOS no painel (relatório "Produtos Vendidos por Usuário", que cruza os
+ * cupons com produtos/get e grupoprodutos/get). Não chama a API da
+ * TabletCloud sob nenhuma hipótese: se o relatório não foi baixado, devolve
+ * null e o relatório mostra apenas o % cadastrado.
+ */
+async function buscarFaturamentoPorGrupo(
+  mes: number,
+  ano: number,
+): Promise<Record<string, number> | null> {
+  try {
+    const record = await pb
+      .collection('relatorios_produtos_usuario')
+      .getFirstListItem(`mes = ${mes} && ano = ${ano}`)
+      .catch(() => null)
+    if (!record) return null
+
+    let usuarios: Array<Record<string, unknown>> = []
+    if (Array.isArray(record.usuarios)) {
+      usuarios = record.usuarios
+    } else if (typeof record.usuarios === 'string') {
+      try {
+        const parsed = JSON.parse(record.usuarios)
+        if (Array.isArray(parsed)) usuarios = parsed
+      } catch {
+        /* ignored */
+      }
+    }
+    if (usuarios.length === 0) return null
+
+    const porGrupo: Record<string, number> = {}
+    for (const usuario of usuarios) {
+      const itens = Array.isArray(usuario?.itens) ? usuario.itens : []
+      for (const item of itens) {
+        const it = item as Record<string, unknown>
+        if (!it || typeof it.grupo !== 'string' || !it.grupo) continue
+        porGrupo[it.grupo] = (porGrupo[it.grupo] || 0) + Number(it.valor_total || 0)
+      }
+    }
+    return porGrupo
+  } catch {
+    return null
+  }
+}
+
+/**
  * Regra de negócio do cálculo de comissão:
  * - Média diária = faturamento total do mês ÷ dias do mês
  * - Comissão do funcionário por dia de evento = média diária × (porcentagem ÷ 100)
  * - Total do funcionário = média diária × (porcentagem ÷ 100) × número de dias de evento marcados
+ *
+ * Para funcionários com comissão por grupo de produto, aplica a mesma regra de
+ * média diária sobre o faturamento de CADA grupo (quando disponível nos dados
+ * já baixados). Sem faturamento por grupo, apenas reporta o % cadastrado, sem
+ * inventar valores.
  */
-export function calcularComissoes(params: GerarRelatorioParams): {
+export function calcularComissoes(
+  params: GerarRelatorioParams,
+  faturamentoPorGrupo?: Record<string, number> | null,
+): {
   dias_no_mes: number
   media_diaria: number
   total_dias_evento: number
@@ -65,12 +152,48 @@ export function calcularComissoes(params: GerarRelatorioParams): {
       const valor_comissao = comissao_diaria * total_dias_evento
       total_comissoes += valor_comissao
 
+      const comissoesGrupoCadastradas = extrairComissoesGrupo(func)
+      let comissoes_grupo: ComissaoGrupoRelatorio[] | undefined
+      let faturamento_grupo_disponivel = false
+      let aviso_grupo = ''
+
+      if (comissoesGrupoCadastradas.length > 0) {
+        const temFaturamento = Boolean(
+          faturamentoPorGrupo && Object.keys(faturamentoPorGrupo).length > 0,
+        )
+        faturamento_grupo_disponivel = temFaturamento
+        if (!temFaturamento) {
+          aviso_grupo =
+            'Faturamento por grupo não disponível: baixe os dados em "Produtos Vendidos por Usuário" para ver o valor por grupo. Os percentuais abaixo são só o cadastro, sem valor calculado.'
+        }
+        comissoes_grupo = comissoesGrupoCadastradas.map((cg) => {
+          const fatGrupo = temFaturamento
+            ? (faturamentoPorGrupo as Record<string, number>)[cg.grupo]
+            : undefined
+          const disponivel = typeof fatGrupo === 'number' && fatGrupo > 0
+          const faturamentoGrupoTotal = disponivel ? fatGrupo * total_dias_evento : null
+          const comissaoGrupo =
+            faturamentoGrupoTotal !== null ? faturamentoGrupoTotal * (cg.porcentagem / 100) : null
+          return {
+            grupo: cg.grupo,
+            porcentagem: cg.porcentagem,
+            faturamento_grupo: faturamentoGrupoTotal,
+            comissao_grupo: comissaoGrupo !== null ? Number(comissaoGrupo.toFixed(2)) : null,
+            faturamento_disponivel: disponivel,
+          }
+        })
+      }
+
       return {
         funcionario_id: func.id,
         nome: func.nome,
         porcentagem: func.porcentagem_comissao,
         comissao_diaria: Number(comissao_diaria.toFixed(2)),
         valor_comissao: Number(valor_comissao.toFixed(2)),
+        ...(comissoes_grupo ? { comissoes_grupo } : {}),
+        ...(comissoesGrupoCadastradas.length > 0
+          ? { faturamento_grupo_disponivel, aviso_grupo }
+          : {}),
       }
     })
 
@@ -86,7 +209,10 @@ export function calcularComissoes(params: GerarRelatorioParams): {
 export async function salvarRelatorioComissao(
   params: GerarRelatorioParams,
 ): Promise<RelatorioComissao> {
-  const calculo = calcularComissoes(params)
+  // Faturamento por grupo: lido só dos dados já baixados no painel (sob
+  // demanda), nunca consultando a API da TabletCloud aqui.
+  const faturamentoPorGrupo = await buscarFaturamentoPorGrupo(params.mes, params.ano)
+  const calculo = calcularComissoes(params, faturamentoPorGrupo)
   const gerado_em = new Date().toISOString()
 
   const payload = {
@@ -154,6 +280,28 @@ export async function obterRelatorioComissao(
         /* ignored */
       }
     }
+    // Normaliza os campos de comissão por grupo (registros salvos antes do
+    // recurso podem não ter esses campos, ou o JSON pode ter vindo como string)
+    itens = (itens || []).map((item) => {
+      let grupos: ComissaoGrupoRelatorio[] = []
+      const cg = (item as unknown as Record<string, unknown>).comissoes_grupo
+      if (Array.isArray(cg)) {
+        grupos = cg as ComissaoGrupoRelatorio[]
+      } else if (typeof cg === 'string') {
+        try {
+          const parsed = JSON.parse(cg)
+          if (Array.isArray(parsed)) grupos = parsed as ComissaoGrupoRelatorio[]
+        } catch {
+          /* ignored */
+        }
+      }
+      return {
+        ...item,
+        comissoes_grupo: grupos.length > 0 ? grupos : undefined,
+        faturamento_grupo_disponivel: Boolean(item.faturamento_grupo_disponivel),
+        aviso_grupo: item.aviso_grupo || '',
+      }
+    })
 
     let dias: number[] = []
     if (Array.isArray(record.dias_evento)) {

@@ -12,6 +12,7 @@ import {
   RefreshCw,
   Printer,
   Sparkles,
+  Layers,
 } from 'lucide-react'
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -364,25 +365,69 @@ export default function RelatorioComissoesPage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {relatorio.itens_funcionarios.map((item) => (
-                        <TableRow key={item.funcionario_id}>
-                          <TableCell className="font-medium text-foreground">{item.nome}</TableCell>
-                          <TableCell className="text-center">
-                            <Badge variant="secondary" className="font-mono text-xs">
-                              {formatarPorcentagem(item.porcentagem)}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="text-right font-mono text-sm text-muted-foreground">
-                            {formatarMoeda(item.comissao_diaria)}
-                          </TableCell>
-                          <TableCell className="text-center font-mono text-sm">
-                            {relatorio.total_dias_evento}
-                          </TableCell>
-                          <TableCell className="text-right font-mono font-bold text-base text-emerald-600 dark:text-emerald-400">
-                            {formatarMoeda(item.valor_comissao)}
-                          </TableCell>
-                        </TableRow>
-                      ))}
+                      {relatorio.itens_funcionarios.map((item) => {
+                        const grupos = item.comissoes_grupo || []
+                        return (
+                          <TableRow key={item.funcionario_id}>
+                            <TableCell className="font-medium text-foreground">
+                              <div>{item.nome}</div>
+                              {grupos.length > 0 && (
+                                <div className="mt-1.5 space-y-1">
+                                  {grupos.map((g) => (
+                                    <div
+                                      key={g.grupo}
+                                      className="flex items-center justify-between gap-3 text-xs"
+                                    >
+                                      <span className="flex items-center gap-1 text-muted-foreground">
+                                        <Layers className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                        {g.grupo}
+                                      </span>
+                                      <span className="flex items-center gap-2">
+                                        <Badge
+                                          variant="outline"
+                                          className="font-mono text-[11px] px-1.5 py-0"
+                                        >
+                                          {g.porcentagem}%
+                                        </Badge>
+                                        <span className="font-mono">
+                                          {g.faturamento_disponivel
+                                            ? formatarMoeda(g.comissao_grupo ?? 0)
+                                            : '—'}
+                                        </span>
+                                      </span>
+                                    </div>
+                                  ))}
+                                  {grupos.some((g) => !g.faturamento_disponivel) && (
+                                    <p className="text-[11px] text-amber-700 dark:text-amber-400 flex items-start gap-1">
+                                      <AlertCircle
+                                        className="h-3 w-3 mt-0.5 shrink-0"
+                                        aria-hidden="true"
+                                      />
+                                      Sem faturamento por grupo nos dados baixados — os grupos
+                                      marcados com "—" mostram só o % cadastrado, sem valor
+                                      calculado.
+                                    </p>
+                                  )}
+                                </div>
+                              )}
+                            </TableCell>
+                            <TableCell className="text-center">
+                              <Badge variant="secondary" className="font-mono text-xs">
+                                {formatarPorcentagem(item.porcentagem)}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="text-right font-mono text-sm text-muted-foreground">
+                              {formatarMoeda(item.comissao_diaria)}
+                            </TableCell>
+                            <TableCell className="text-center font-mono text-sm">
+                              {relatorio.total_dias_evento}
+                            </TableCell>
+                            <TableCell className="text-right font-mono font-bold text-base text-emerald-600 dark:text-emerald-400">
+                              {formatarMoeda(item.valor_comissao)}
+                            </TableCell>
+                          </TableRow>
+                        )
+                      })}
                     </TableBody>
                   </Table>
                 </div>

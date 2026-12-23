@@ -13,6 +13,10 @@ import {
   Search,
   AlertCircle,
   HelpCircle,
+  Layers,
+  X,
+  RefreshCw,
+  Plus,
 } from 'lucide-react'
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -61,6 +65,8 @@ import {
   atualizarFuncionario,
   excluirFuncionario,
 } from '@/services/funcionarios'
+import { listarGruposTabletCloud, GrupoTabletCloud } from '@/services/grupos'
+import { ComissaoGrupo } from '@/services/funcionarios'
 import { formatarPorcentagem } from '@/lib/formatters'
 
 const funcionarioSchema = z.object({
@@ -72,6 +78,14 @@ const funcionarioSchema = z.object({
 })
 
 type FuncionarioFormValues = z.infer<typeof funcionarioSchema>
+
+/** Uma linha do formulário "Comissão por grupo de produto" */
+interface LinhaComissaoGrupo {
+  grupo: string
+  porcentagem: string // como texto, para o input aceitar "2," durante a digitação
+}
+
+const SOMENTE_NUMERO = /[^0-9.,]/g
 
 export default function FuncionariosPage() {
   const [funcionarios, setFuncionarios] = useState<Funcionario[]>([])
@@ -87,6 +101,40 @@ export default function FuncionariosPage() {
   const [dialogExcluirAberto, setDialogExcluirAberto] = useState(false)
   const [funcionarioParaExcluir, setFuncionarioParaExcluir] = useState<Funcionario | null>(null)
   const [excluindo, setExcluindo] = useState(false)
+
+  // Comissão por grupo de produto
+  const [linhasGrupo, setLinhasGrupo] = useState<LinhaComissaoGrupo[]>([])
+  const [gruposDisponiveis, setGruposDisponiveis] = useState<GrupoTabletCloud[]>([])
+  const [gruposCarregados, setGruposCarregados] = useState(false)
+  const [carregandoGrupos, setCarregandoGrupos] = useState(false)
+  const [erroGrupos, setErroGrupos] = useState('')
+
+  /**
+   * Carrega a lista de grupos da API da TabletCloud SOB DEMANDA (clique do
+   * usuário). Nunca roda automaticamente, nem em cron, nem ao abrir a página.
+   */
+  async function carregarGrupos() {
+    if (carregandoGrupos) return
+    try {
+      setCarregandoGrupos(true)
+      setErroGrupos('')
+      const grupos = await listarGruposTabletCloud()
+      setGruposDisponiveis(grupos)
+      setGruposCarregados(true)
+      if (grupos.length === 0) {
+        setErroGrupos(
+          'A API da TabletCloud não devolveu nenhum grupo de produto. O cadastro continua funcionando só com a porcentagem geral.',
+        )
+      }
+    } catch (err) {
+      console.error('Erro ao carregar grupos da TabletCloud:', err)
+      setErroGrupos(
+        'Não foi possível carregar os grupos de produto da API da TabletCloud. O cadastro continua funcionando só com a porcentagem geral — verifique as credenciais em Configurações OEM e tente novamente.',
+      )
+    } finally {
+      setCarregandoGrupos(false)
+    }
+  }
 
   const form = useForm<FuncionarioFormValues>({
     resolver: zodResolver(funcionarioSchema),
@@ -120,6 +168,7 @@ export default function FuncionariosPage() {
       nome: '',
       porcentagem_comissao: 2.0,
     })
+    setLinhasGrupo([])
     setDialogAberto(true)
   }
 
@@ -129,6 +178,12 @@ export default function FuncionariosPage() {
       nome: func.nome,
       porcentagem_comissao: func.porcentagem_comissao,
     })
+    setLinhasGrupo(
+      (func.comissoes_grupo || []).map((c) => ({
+        grupo: c.grupo,
+        porcentagem: String(c.porcentagem),
+      })),
+    )
     setDialogAberto(true)
   }
 
@@ -137,19 +192,39 @@ export default function FuncionariosPage() {
     setDialogExcluirAberto(true)
   }
 
+  /** Parse tolerante de "2,5" / "2.5" -> 2.5 (inválido/negativo vira null) */
+  function converterPorcentagem(valor: string): number | null {
+    const limpo = valor.replace(SOMENTE_NUMERO, '').replace(',', '.')
+    if (!limpo) return null
+    const num = Number(limpo)
+    if (!Number.isFinite(num) || num < 0 || num > 100) return null
+    return num
+  }
+
+  /** Comissões por grupo preenchidas no formulário, prontas para gravar */
+  function montarComissoesGrupo(): ComissaoGrupo[] {
+    return linhasGrupo
+      .filter((l) => l.grupo)
+      .map((l) => ({ grupo: l.grupo, porcentagem: converterPorcentagem(l.porcentagem) ?? 0 }))
+      .filter((c) => c.porcentagem > 0)
+  }
+
   async function onSubmit(values: FuncionarioFormValues) {
     try {
       setSalvando(true)
+      const comissoesGrupo = montarComissoesGrupo()
       if (funcionarioEditando) {
         await atualizarFuncionario(funcionarioEditando.id, {
           nome: values.nome,
           porcentagem_comissao: values.porcentagem_comissao,
+          comissoes_grupo: comissoesGrupo,
         })
         toast.success(`Funcionário "${values.nome}" atualizado!`)
       } else {
         await criarFuncionario({
           nome: values.nome,
           porcentagem_comissao: values.porcentagem_comissao,
+          comissoes_grupo: comissoesGrupo,
           ativo: true,
         })
         toast.success(`Funcionário "${values.nome}" cadastrado com sucesso!`)
@@ -162,6 +237,25 @@ export default function FuncionariosPage() {
     } finally {
       setSalvando(false)
     }
+  }
+
+  function adicionarLinhaGrupo() {
+    if (gruposDisponiveis.length === 0) return
+    const usados = new Set(linhasGrupo.map((l) => l.grupo))
+    const livre = gruposDisponiveis.find((g) => !usados.has(g.nome))
+    if (!livre) {
+      toast.info('Todos os grupos já foram adicionados à lista.')
+      return
+    }
+    setLinhasGrupo([...linhasGrupo, { grupo: livre.nome, porcentagem: '' }])
+  }
+
+  function atualizarLinhaGrupo(indice: number, patch: Partial<LinhaComissaoGrupo>) {
+    setLinhasGrupo(linhasGrupo.map((l, i) => (i === indice ? { ...l, ...patch } : l)))
+  }
+
+  function removerLinhaGrupo(indice: number) {
+    setLinhasGrupo(linhasGrupo.filter((_, i) => i !== indice))
   }
 
   async function executarExclusao() {
@@ -313,7 +407,23 @@ export default function FuncionariosPage() {
                 <TableBody>
                   {funcionariosFiltrados.map((func) => (
                     <TableRow key={func.id}>
-                      <TableCell className="font-medium text-foreground">{func.nome}</TableCell>
+                      <TableCell className="font-medium text-foreground">
+                        <div>{func.nome}</div>
+                        {(func.comissoes_grupo || []).length > 0 && (
+                          <div className="mt-1 flex flex-wrap items-center gap-1">
+                            <Layers className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
+                            {func.comissoes_grupo!.map((c) => (
+                              <Badge
+                                key={c.grupo}
+                                variant="outline"
+                                className="font-mono text-[11px] px-1.5 py-0"
+                              >
+                                {c.grupo}: {c.porcentagem}%
+                              </Badge>
+                            ))}
+                          </div>
+                        )}
+                      </TableCell>
                       <TableCell className="text-right font-semibold text-primary">
                         <Badge variant="secondary" className="font-mono text-sm px-2.5 py-0.5">
                           {func.porcentagem_comissao}%
@@ -464,6 +574,119 @@ export default function FuncionariosPage() {
                   </FormItem>
                 )}
               />
+
+              {/* Comissão por grupo de produto */}
+              <div className="rounded-md border p-3 space-y-3 bg-muted/30">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-sm font-medium">
+                    <Layers className="h-4 w-4 text-primary" aria-hidden="true" />
+                    Comissão por grupo de produto
+                  </div>
+                  {!gruposCarregados && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5"
+                      onClick={carregarGrupos}
+                      disabled={carregandoGrupos}
+                    >
+                      <RefreshCw
+                        className={`h-3.5 w-3.5 ${carregandoGrupos ? 'animate-spin' : ''}`}
+                        aria-hidden="true"
+                      />
+                      {carregandoGrupos ? 'Carregando...' : 'Carregar grupos'}
+                    </Button>
+                  )}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Opcional: percentual de comissão específico para grupos de produto, buscados da
+                  API da TabletCloud só quando você pede (nunca automático). Funcionário sem grupos
+                  cadastrados continua valendo só a porcentagem geral.
+                </p>
+
+                {erroGrupos && (
+                  <p className="text-xs text-amber-700 dark:text-amber-400 flex items-start gap-1.5">
+                    <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" aria-hidden="true" />
+                    {erroGrupos}
+                  </p>
+                )}
+
+                {gruposCarregados && (
+                  <div className="space-y-2">
+                    {linhasGrupo.map((linha, indice) => (
+                      <div key={indice} className="flex items-center gap-2">
+                        <label className="sr-only" htmlFor={`grupo-${indice}`}>
+                          Grupo de produto
+                        </label>
+                        <select
+                          id={`grupo-${indice}`}
+                          className="flex h-9 w-full rounded-md border border-input bg-background px-2 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                          value={linha.grupo}
+                          onChange={(e) => atualizarLinhaGrupo(indice, { grupo: e.target.value })}
+                        >
+                          <option value="">Selecione o grupo...</option>
+                          {gruposDisponiveis
+                            .filter(
+                              (g) =>
+                                g.nome === linha.grupo ||
+                                !linhasGrupo.some((l, i) => i !== indice && l.grupo === g.nome),
+                            )
+                            .map((g) => (
+                              <option key={g.nome} value={g.nome}>
+                                {g.nome}
+                              </option>
+                            ))}
+                        </select>
+                        <div className="relative w-28 shrink-0">
+                          <label className="sr-only" htmlFor={`porcentagem-${indice}`}>
+                            Porcentagem do grupo
+                          </label>
+                          <Input
+                            id={`porcentagem-${indice}`}
+                            type="number"
+                            inputMode="decimal"
+                            step="0.1"
+                            min="0"
+                            max="100"
+                            placeholder="%"
+                            className="pr-7"
+                            value={linha.porcentagem}
+                            onChange={(e) =>
+                              atualizarLinhaGrupo(indice, { porcentagem: e.target.value })
+                            }
+                          />
+                          <Percent
+                            className="absolute right-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground pointer-events-none"
+                            aria-hidden="true"
+                          />
+                        </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="text-destructive hover:text-destructive hover:bg-destructive/10 shrink-0"
+                          aria-label={`Remover grupo ${linha.grupo || 'selecionado'}`}
+                          onClick={() => removerLinhaGrupo(indice)}
+                        >
+                          <X className="h-4 w-4" aria-hidden="true" />
+                        </Button>
+                      </div>
+                    ))}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5"
+                      onClick={adicionarLinhaGrupo}
+                      disabled={gruposDisponiveis.length === 0}
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      Adicionar grupo
+                    </Button>
+                  </div>
+                )}
+              </div>
 
               <DialogFooter className="pt-4">
                 <Button type="button" variant="outline" onClick={() => setDialogAberto(false)}>
