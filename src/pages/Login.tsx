@@ -91,6 +91,9 @@ function CampoSenha({
 export default function LoginPage() {
   const { entrar, criarAdminInicial } = useAuth()
   const [modo, setModo] = useState<'login' | 'primeiro-acesso' | 'verificando'>('verificando')
+  const [erroVerificacao, setErroVerificacao] = useState<string | null>(null)
+  const [verificando, setVerificando] = useState(true)
+  const [tentativa, setTentativa] = useState(0)
 
   const loginForm = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
@@ -102,12 +105,30 @@ export default function LoginPage() {
     defaultValues: { nome: '', email: '', senha: '', confirmacao: '' },
   })
 
+  // A verificação NUNCA decide silenciosamente: se falhar (rede, rota 404/500),
+  // mostra o erro com um botão "Tentar novamente" em vez de esconder a opção
+  // de criar o administrador atrás do formulário comum de login.
   useEffect(() => {
     document.title = 'Acesso | Painel de Comissões TabletCloud'
-    existeAdmin().then((existe) => {
-      setModo(existe ? 'login' : 'primeiro-acesso')
-    })
-  }, [])
+    let ativo = true
+    async function verificar() {
+      setVerificando(true)
+      setErroVerificacao(null)
+      const r = await existeAdmin()
+      if (!ativo) return
+      if (r.estado === 'erro') {
+        setErroVerificacao(r.mensagem)
+        setModo('login')
+      } else {
+        setModo(r.existe ? 'login' : 'primeiro-acesso')
+      }
+      setVerificando(false)
+    }
+    verificar()
+    return () => {
+      ativo = false
+    }
+  }, [tentativa])
 
   async function onLogin(values: LoginFormValues) {
     try {
@@ -147,6 +168,8 @@ export default function LoginPage() {
     )
   }
 
+  const verificarDeNovo = () => setTentativa((t) => t + 1)
+
   return (
     <div className="min-h-[70dvh] flex items-center justify-center px-4">
       <Card className="w-full max-w-md">
@@ -164,6 +187,30 @@ export default function LoginPage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
+          {erroVerificacao && (
+            <Alert variant="destructive" className="mb-4">
+              <AlertCircle className="h-4 w-4" aria-hidden="true" />
+              <AlertTitle>Falha na verificação do primeiro acesso</AlertTitle>
+              <AlertDescription className="flex flex-col gap-2">
+                <span>{erroVerificacao}</span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="self-start"
+                  disabled={verificando}
+                  onClick={verificarDeNovo}
+                >
+                  {verificando ? (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  Tentar novamente
+                </Button>
+              </AlertDescription>
+            </Alert>
+          )}
           {modo === 'login' ? (
             <Form {...loginForm}>
               <form onSubmit={loginForm.handleSubmit(onLogin)} className="space-y-4" noValidate>

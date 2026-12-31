@@ -42,17 +42,31 @@ function notificar() {
 // Mantém todos os componentes em sincronia com o authStore do PocketBase.
 pb.authStore.onChange(() => notificar(), false)
 
-/** Verifica (server-side) se já existe algum usuário cadastrado. */
-export async function existeAdmin(): Promise<boolean> {
+export type ExisteAdminResultado =
+  | { estado: 'ok'; existe: boolean }
+  | { estado: 'erro'; mensagem: string }
+
+/** Verifica (server-side) se já existe algum usuário cadastrado.
+ *  Nunca lança: devolve 'erro' quando a verificação falha (rede/rota),
+ *  para a tela poder mostrar o problema em vez de esconder a opção. */
+export async function existeAdmin(): Promise<ExisteAdminResultado> {
+  const url = `${import.meta.env.VITE_POCKETBASE_URL}/backend/v1/usuarios/existe-admin`
   try {
-    const res = await fetch(
-      `${import.meta.env.VITE_POCKETBASE_URL}/backend/v1/usuarios/existe-admin`,
-    )
+    const res = await fetch(url)
+    if (!res.ok) {
+      return { estado: 'erro', mensagem: `Servidor respondeu ${res.status} ao verificar usuários.` }
+    }
     const data = await res.json()
-    return Boolean(data?.existe_admin)
+    return { estado: 'ok', existe: Boolean(data?.existe_admin) }
   } catch {
-    // Sem resposta do servidor, assume que já existe admin (não mostra a tela de criação).
-    return true
+    // Uma resposta 200 que não é JSON (ex.: HTML do frontend) cai aqui: sinal
+    // clássico de VITE_POCKETBASE_URL apontando para o host errado.
+    return {
+      estado: 'erro',
+      mensagem:
+        'Não foi possível verificar o primeiro acesso (resposta inválida do servidor). ' +
+        'Confira a configuração VITE_POCKETBASE_URL do app.',
+    }
   }
 }
 
