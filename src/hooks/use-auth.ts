@@ -96,12 +96,11 @@ export function useAuth(): AuthState {
   }, [])
 
   async function verificarPrimeiroAcesso() {
-    if (usuarioAtual()) return false
-    try {
-      return await existeAdmin()
-    } catch {
-      return true
-    }
+    if (usuarioAtual()) return true
+    const r = await existeAdmin()
+    // Em caso de erro na verificação, assume que existe admin (não expõe
+    // o formulário de criação por acidente em telas que usam este estado).
+    return r.estado === 'ok' ? r.existe : true
   }
 
   const [primeiroAcesso, setPrimeiroAcesso] = useState(false)
