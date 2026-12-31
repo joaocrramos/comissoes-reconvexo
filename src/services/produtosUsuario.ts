@@ -99,6 +99,7 @@ export async function baixarProdutosUsuarioTabletCloud(params: {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
+      Authorization: pb.authStore.token,
     },
     body: JSON.stringify({
       mes: params.mes,

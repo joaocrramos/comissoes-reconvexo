@@ -6,6 +6,8 @@
  * "Carregar grupos" (ou o formulário carrega ao abrir, nunca em cron/período).
  */
 
+import pb from '@/lib/pocketbase/client'
+
 export interface GrupoTabletCloud {
   codigo: string
   nome: string
@@ -22,7 +24,10 @@ export async function listarGruposTabletCloud(): Promise<GrupoTabletCloud[]> {
   const backendUrl = import.meta.env.VITE_POCKETBASE_URL || ''
   const endpoint = `${backendUrl}/backend/v1/tabletcloud/grupos`
 
-  const response = await fetch(endpoint, { method: 'GET' })
+  const response = await fetch(endpoint, {
+    method: 'GET',
+    headers: { Authorization: pb.authStore.token },
+  })
   const json = await response.json().catch(() => ({}))
 
   if (!response.ok || !json.ok) {

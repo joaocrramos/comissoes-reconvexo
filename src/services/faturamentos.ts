@@ -81,6 +81,7 @@ export async function baixarFaturamentoTabletCloud(
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
+      Authorization: pb.authStore.token,
     },
     body: JSON.stringify({
       mes: params.mes,
@@ -116,6 +117,7 @@ export async function testarConexaoTabletCloud(creds: {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
+      Authorization: pb.authStore.token,
     },
     body: JSON.stringify({
       username: creds.username,

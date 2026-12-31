@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-31T06:21:45.020Z",
+  "generatedAt": "2026-12-31T07:17:04.369Z",
   "collections": [
     {
       "name": "users",
@@ -61,11 +61,11 @@
       "name": "configuracoes",
       "type": "base",
       "apiRules": {
-        "list": "",
-        "view": "",
-        "create": "",
-        "update": "",
-        "delete": ""
+        "list": "@request.auth.id != null",
+        "view": "@request.auth.id != null",
+        "create": "@request.auth.id != null",
+        "update": "@request.auth.id != null",
+        "delete": "@request.auth.id != null"
       },
       "fields": [
         {
@@ -101,11 +101,11 @@
       "name": "funcionarios",
       "type": "base",
       "apiRules": {
-        "list": "",
-        "view": "",
-        "create": "",
-        "update": "",
-        "delete": ""
+        "list": "@request.auth.id != null",
+        "view": "@request.auth.id != null",
+        "create": "@request.auth.id != null",
+        "update": "@request.auth.id != null",
+        "delete": "@request.auth.id != null"
       },
       "fields": [
         {
@@ -153,11 +153,11 @@
       "name": "eventos_mes",
       "type": "base",
       "apiRules": {
-        "list": "",
-        "view": "",
-        "create": "",
-        "update": "",
-        "delete": ""
+        "list": "@request.auth.id != null",
+        "view": "@request.auth.id != null",
+        "create": "@request.auth.id != null",
+        "update": "@request.auth.id != null",
+        "delete": "@request.auth.id != null"
       },
       "fields": [
         {
@@ -205,11 +205,11 @@
       "name": "faturamentos_mensais",
       "type": "base",
       "apiRules": {
-        "list": "",
-        "view": "",
-        "create": "",
-        "update": "",
-        "delete": ""
+        "list": "@request.auth.id != null",
+        "view": "@request.auth.id != null",
+        "create": "@request.auth.id != null",
+        "update": "@request.auth.id != null",
+        "delete": "@request.auth.id != null"
       },
       "fields": [
         {
@@ -269,11 +269,11 @@
       "name": "relatorios_comissao",
       "type": "base",
       "apiRules": {
-        "list": "",
-        "view": "",
-        "create": "",
-        "update": "",
-        "delete": ""
+        "list": "@request.auth.id != null",
+        "view": "@request.auth.id != null",
+        "create": "@request.auth.id != null",
+        "update": "@request.auth.id != null",
+        "delete": "@request.auth.id != null"
       },
       "fields": [
         {
@@ -357,11 +357,11 @@
       "name": "relatorios_produtos_usuario",
       "type": "base",
       "apiRules": {
-        "list": "",
-        "view": "",
-        "create": "",
-        "update": "",
-        "delete": ""
+        "list": "@request.auth.id != null",
+        "view": "@request.auth.id != null",
+        "create": "@request.auth.id != null",
+        "update": "@request.auth.id != null",
+        "delete": "@request.auth.id != null"
       },
       "fields": [
         {
