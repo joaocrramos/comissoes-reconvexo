@@ -84,16 +84,29 @@ export async function criarAdminInicial(nome: string, email: string, senha: stri
   await pb.collection('users').authWithPassword(email, senha)
 }
 
-export function useAuth(): AuthState {
+/** Assina o authStore do PocketBase e devolve o estado mínimo de sessão.
+ *  `carregando` fica true só até o authStore terminar de hidratar do
+ *  localStorage (restauração síncrona do SDK), para que os guards
+ *  (RequireAuth/RequireAdmin) não redirecionem para /login antes de a
+ *  sessão ser restaurada. */
+export function useAuthSync() {
   const [, setTick] = useState(0)
+  const [carregando, setCarregando] = useState(true)
 
   useEffect(() => {
     const listener = () => setTick((t) => t + 1)
     stateListeners.add(listener)
+    setCarregando(false)
     return () => {
       stateListeners.delete(listener)
     }
   }, [])
+
+  return { usuario: usuarioAtual(), carregando }
+}
+
+export function useAuth(): AuthState {
+  const { usuario, carregando } = useAuthSync()
 
   async function verificarPrimeiroAcesso() {
     if (usuarioAtual()) return true
@@ -116,10 +129,10 @@ export function useAuth(): AuthState {
   }, [])
 
   return {
-    usuario: usuarioAtual(),
-    carregando: false,
+    usuario,
+    carregando,
     primeiroAcesso,
-    isAdmin: usuarioAtual()?.perfil === 'admin',
+    isAdmin: usuario?.perfil === 'admin',
     entrar: async (email, senha) => {
       await pb.collection('users').authWithPassword(email, senha)
       notificar()
@@ -132,7 +145,8 @@ export function useAuth(): AuthState {
     atualizarPerfil: (perfil: Perfil) => {
       const model = pb.authStore.record
       if (model) {
-        pb.authStore.save(model.id, { ...model, perfil })
+        // save(token, record): o primeiro parâmetro é o token de auth.
+        pb.authStore.save(pb.authStore.token, { ...model, perfil })
         notificar()
       }
     },

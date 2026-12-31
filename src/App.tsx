@@ -12,11 +12,21 @@ import Administracao from './pages/Administracao'
 import Login from './pages/Login'
 import NotFound from './pages/NotFound'
 import Layout from './components/Layout'
-import { useAuth, usuarioAtual } from './hooks/use-auth'
+import { useAuthSync, usuarioAtual } from './hooks/use-auth'
 
 /** Bloqueia o acesso de quem não está logado. */
 function RequireAuth() {
   const { pathname } = useLocation()
+  const { carregando } = useAuthSync()
+  // Aguarda a hidratação do authStore (localStorage) antes de decidir,
+  // para não derrubar a sessão restaurada com um redirect prematuro.
+  if (carregando) {
+    return (
+      <div className="min-h-dvh flex items-center justify-center" role="status">
+        <span className="sr-only">Carregando sessão…</span>
+      </div>
+    )
+  }
   if (!usuarioAtual()) {
     return <Navigate to="/login" replace state={{ from: pathname }} />
   }
@@ -26,6 +36,14 @@ function RequireAuth() {
 /** Bloqueia o acesso de quem não é admin (painel de Administração). */
 function RequireAdmin() {
   const { pathname } = useLocation()
+  const { carregando } = useAuthSync()
+  if (carregando) {
+    return (
+      <div className="min-h-dvh flex items-center justify-center" role="status">
+        <span className="sr-only">Carregando sessão…</span>
+      </div>
+    )
+  }
   const usuario = usuarioAtual()
   if (!usuario) {
     return <Navigate to="/login" replace state={{ from: pathname }} />
@@ -36,16 +54,28 @@ function RequireAdmin() {
   return <Outlet />
 }
 
-const App = () => {
-  const { carregando } = useAuth()
+/** Com sessão ativa, /login não faz sentido: entra direto no painel.
+ *  Assina o authStore para re-renderizar no instante em que o login
+ *  (ou o bootstrap do primeiro acesso) salva a sessão. */
+function RedirectSeLogado() {
+  const { carregando } = useAuthSync()
+  if (carregando) {
+    return <Login />
+  }
+  if (usuarioAtual()) {
+    return <Navigate to="/" replace />
+  }
+  return <Login />
+}
 
+const App = () => {
   return (
     <BrowserRouter>
       <TooltipProvider>
         <Toaster />
         <Sonner richColors position="top-right" />
         <Routes>
-          <Route path="/login" element={<Login />} />
+          <Route path="/login" element={<RedirectSeLogado />} />
           <Route element={<RequireAuth />}>
             <Route element={<Layout />}>
               <Route path="/" element={<Index />} />
@@ -59,7 +89,9 @@ const App = () => {
               </Route>
             </Route>
           </Route>
-          <Route path="*" element={<Navigate to={usuarioAtual() ? '/' : '/login'} replace />} />
+          {/* Rota desconhecida: vai para o painel; sem sessão, o RequireAuth
+              manda para /login após a hidratação do authStore. */}
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </TooltipProvider>
     </BrowserRouter>
