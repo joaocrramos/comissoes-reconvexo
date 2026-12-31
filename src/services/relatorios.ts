@@ -1,5 +1,6 @@
 import pb from '@/lib/pocketbase/client'
 import { Funcionario, ComissaoGrupo } from './funcionarios'
+import { ConfiguracaoComissoesMes } from './comissoesMensais'
 
 export interface ComissaoGrupoRelatorio {
   grupo: string
@@ -13,7 +14,10 @@ export interface ComissaoGrupoRelatorio {
 export interface ItemComissaoFuncionario {
   funcionario_id: string
   nome: string
+  /** % aplicado: o do mês quando configurado, senão o padrão do cadastro */
   porcentagem: number
+  /** true quando o % veio da configuração do mês (não do cadastro padrão) */
+  porcentagem_do_mes: boolean
   comissao_diaria: number
   valor_comissao: number
   /** Comissões por grupo de produto (preenchido só para funcionários com % por grupo) */
@@ -43,6 +47,11 @@ export interface RelatorioComissao {
 export interface GerarRelatorioParams {
   mes: number
   ano: number
+  /** Percentuais específicos do mês (opcional): prioridade sobre o cadastro */
+  comissoes_mes?: {
+    porcentagem_geral?: Record<string, number>
+    comissoes_grupo?: Record<string, ComissaoGrupo[]>
+  }
   faturamento_total: number
   dias_evento: number[]
   funcionarios: Funcionario[]
@@ -133,6 +142,7 @@ async function buscarFaturamentoPorGrupo(
 export function calcularComissoes(
   params: GerarRelatorioParams,
   faturamentoPorGrupo?: Record<string, number> | null,
+  comissoesMes?: ConfiguracaoComissoesMes | null,
 ): {
   dias_no_mes: number
   media_diaria: number
@@ -143,16 +153,30 @@ export function calcularComissoes(
   const dias_no_mes = getDiasNoMes(params.mes, params.ano)
   const media_diaria = dias_no_mes > 0 ? params.faturamento_total / dias_no_mes : 0
   const total_dias_evento = params.dias_evento.length
+  const configMes = params.comissoes_mes || {}
+  const porcentagemGeralMes = configMes.porcentagem_geral || {}
+  const comissoesGrupoMes = configMes.comissoes_grupo || {}
 
   let total_comissoes = 0
   const itens_funcionarios: ItemComissaoFuncionario[] = params.funcionarios
     .filter((f) => f.ativo !== false)
     .map((func) => {
-      const comissao_diaria = media_diaria * (func.porcentagem_comissao / 100)
+      // Percentual do mês tem prioridade; sem configuração específica, usa o
+      // percentual padrão do cadastro do funcionário.
+      const pctMes = porcentagemGeralMes[func.id]
+      const porcentagemAplicada = Number.isFinite(pctMes)
+        ? (pctMes as number)
+        : func.porcentagem_comissao
+      const porcentagemDoMes = Number.isFinite(pctMes)
+
+      const comissao_diaria = media_diaria * (porcentagemAplicada / 100)
       const valor_comissao = comissao_diaria * total_dias_evento
       total_comissoes += valor_comissao
 
-      const comissoesGrupoCadastradas = extrairComissoesGrupo(func)
+      // Comissões por grupo: do mês quando existirem; senão as do cadastro.
+      const gruposDoMes = comissoesGrupoMes[func.id]
+      const comissoesGrupoCadastradas: ComissaoGrupo[] =
+        gruposDoMes && gruposDoMes.length > 0 ? gruposDoMes : extrairComissoesGrupo(func)
       let comissoes_grupo: ComissaoGrupoRelatorio[] | undefined
       let faturamento_grupo_disponivel = false
       let aviso_grupo = ''
@@ -187,7 +211,8 @@ export function calcularComissoes(
       return {
         funcionario_id: func.id,
         nome: func.nome,
-        porcentagem: func.porcentagem_comissao,
+        porcentagem: porcentagemAplicada,
+        porcentagem_do_mes: porcentagemDoMes,
         comissao_diaria: Number(comissao_diaria.toFixed(2)),
         valor_comissao: Number(valor_comissao.toFixed(2)),
         ...(comissoes_grupo ? { comissoes_grupo } : {}),
@@ -212,7 +237,10 @@ export async function salvarRelatorioComissao(
   // Faturamento por grupo: lido só dos dados já baixados no painel (sob
   // demanda), nunca consultando a API da TabletCloud aqui.
   const faturamentoPorGrupo = await buscarFaturamentoPorGrupo(params.mes, params.ano)
-  const calculo = calcularComissoes(params, faturamentoPorGrupo)
+  // Percentuais do mês: lidos da configuração mensal, com fallback ao cadastro.
+  const { obterComissoesMes } = await import('./comissoesMensais')
+  const comissoesMes = await obterComissoesMes(params.mes, params.ano)
+  const calculo = calcularComissoes(params, faturamentoPorGrupo, comissoesMes)
   const gerado_em = new Date().toISOString()
 
   const payload = {

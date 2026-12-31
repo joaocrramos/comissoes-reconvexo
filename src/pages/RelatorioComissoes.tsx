@@ -412,8 +412,22 @@ export default function RelatorioComissoesPage() {
                               )}
                             </TableCell>
                             <TableCell className="text-center">
-                              <Badge variant="secondary" className="font-mono text-xs">
+                              <Badge
+                                variant="secondary"
+                                className="font-mono text-xs"
+                                title={
+                                  item.porcentagem_do_mes
+                                    ? 'Percentual específico deste mês (definido em Comissões do Mês)'
+                                    : 'Percentual padrão do cadastro do funcionário'
+                                }
+                              >
                                 {formatarPorcentagem(item.porcentagem)}
+                                {item.porcentagem_do_mes && (
+                                  <Sparkles
+                                    className="ml-1 h-3 w-3 text-primary inline"
+                                    aria-hidden="true"
+                                  />
+                                )}
                               </Badge>
                             </TableCell>
                             <TableCell className="text-right font-mono text-sm text-muted-foreground">

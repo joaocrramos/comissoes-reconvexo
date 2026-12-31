@@ -4,6 +4,7 @@ import {
   LayoutDashboard,
   KeyRound,
   CalendarDays,
+  Percent,
   Users,
   FileText,
   ShoppingBasket,
@@ -26,6 +27,7 @@ import { useAuth } from '@/hooks/use-auth'
 const navItems = [
   { path: '/', label: 'Painel', icon: LayoutDashboard },
   { path: '/eventos', label: 'Eventos do Mês', icon: CalendarDays },
+  { path: '/comissoes-mes', label: 'Comissões do Mês', icon: Percent },
   { path: '/funcionarios', label: 'Funcionários', icon: Users },
   { path: '/relatorio', label: 'Relatório de Comissões', icon: FileText },
   { path: '/produtos-usuario', label: 'Produtos Vendidos por Usuário', icon: ShoppingBasket },
