@@ -27,7 +27,7 @@ routerAdd(
         ['tabletcloud_username', 'TABLETCLOUD_USERNAME'],
         ['tabletcloud_password', 'TABLETCLOUD_PASSWORD'],
         ['tabletcloud_client_id', 'TABLETCLOUD_CLIENT_ID'],
-        ['tabletcloud_client_secret', 'TABLETCLOUD_TOKEN'],
+        ['tabletcloud_token', 'TABLETCLOUD_TOKEN'],
       ]
       for (const [chave, envKey] of pares) {
         try {
@@ -36,7 +36,7 @@ routerAdd(
             if (chave === 'tabletcloud_username') username = rec.getString('valor')
             if (chave === 'tabletcloud_password') password = rec.getString('valor')
             if (chave === 'tabletcloud_client_id') clientId = rec.getString('valor')
-            if (chave === 'tabletcloud_client_secret') clientSecret = rec.getString('valor')
+            if (chave === 'tabletcloud_token') clientSecret = rec.getString('valor')
             continue
           }
         } catch (_) {}
@@ -46,7 +46,7 @@ routerAdd(
             if (chave === 'tabletcloud_username') username = envVal
             if (chave === 'tabletcloud_password') password = envVal
             if (chave === 'tabletcloud_client_id') clientId = envVal
-            if (chave === 'tabletcloud_client_secret') clientSecret = envVal
+            if (chave === 'tabletcloud_token') clientSecret = envVal
           }
         } catch (_) {}
       }
