@@ -31,7 +31,7 @@ import { getConfiguracoes } from '@/services/configuracoes'
 import { obterEventosMes, EventosMes } from '@/services/eventos'
 import { listarFuncionarios, Funcionario } from '@/services/funcionarios'
 import { obterRelatorioComissao, RelatorioComissao, getDiasNoMes } from '@/services/relatorios'
-import { getMesEAnoAtual, getNomeMes, formatarMoeda } from '@/lib/formatters'
+import { getNomeMes, formatarMoeda } from '@/lib/formatters'
 import {
   Dialog,
   DialogContent,
@@ -43,9 +43,26 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 
+/** Mês anterior ao atual: default do período de download (o mês corrente pode ainda não ter relatório). */
+function getMesAnterior(): { mes: number; ano: number } {
+  const agora = new Date()
+  const anterior = new Date(agora.getFullYear(), agora.getMonth() - 1, 1)
+  return { mes: anterior.getMonth() + 1, ano: anterior.getFullYear() }
+}
+
+/** Converte o valor de input type="month" (YYYY-MM) em mês/ano. */
+function lerPeriodoInput(valor: string): { mes: number; ano: number } | null {
+  const m = /^(\d{4})-(\d{2})$/.exec(valor)
+  if (!m) return null
+  const mes = Number(m[2])
+  if (mes < 1 || mes > 12) return null
+  return { mes, ano: Number(m[1]) }
+}
+
 export default function IndexPage() {
   const navigate = useNavigate()
-  const { mes, ano } = getMesEAnoAtual()
+  const [periodo, setPeriodo] = useState<{ mes: number; ano: number }>(getMesAnterior)
+  const { mes, ano } = periodo
   const diasNoMes = getDiasNoMes(mes, ano)
 
   const [carregando, setCarregando] = useState(true)
@@ -173,7 +190,23 @@ export default function IndexPage() {
           </p>
         </div>
 
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
+        <div className="flex flex-col items-stretch gap-2.5 shrink-0 md:items-end">
+          <div className="space-y-1.5">
+            <Label htmlFor="input-periodo-download" className="text-xs text-muted-foreground">
+              Período do faturamento (mês/ano)
+            </Label>
+            <Input
+              id="input-periodo-download"
+              type="month"
+              value={`${ano}-${String(mes).padStart(2, '0')}`}
+              onChange={(e) => {
+                const novo = lerPeriodoInput(e.target.value)
+                if (novo) setPeriodo(novo)
+              }}
+              disabled={baixando}
+              className="w-full sm:w-48 bg-background"
+            />
+          </div>
           <Button
             size="lg"
             onClick={handleBaixarRelatorio}
