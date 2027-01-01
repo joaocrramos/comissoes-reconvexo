@@ -138,7 +138,7 @@ routerAdd(
         [username, 'tabletcloud_username', 'TABLETCLOUD_USERNAME'],
         [password, 'tabletcloud_password', 'TABLETCLOUD_PASSWORD'],
         [clientId, 'tabletcloud_client_id', 'TABLETCLOUD_CLIENT_ID'],
-        [clientSecret, 'tabletcloud_client_secret', 'TABLETCLOUD_TOKEN'],
+        [clientSecret, 'tabletcloud_token', 'TABLETCLOUD_TOKEN'],
       ]
       for (const [valor, chave, envKey] of pares) {
         if (valor) continue
